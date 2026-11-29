@@ -79,10 +79,10 @@ check_codex() {
 # 最新のplanファイルを取得
 get_latest_plan() {
     local latest
-    # プラン名は plan-<YYYYMMDDTHHmmssZ>-<slug>.md。-t は「いま書いているプラン」を拾う意図
-    latest=$(ls -t "$PLANS_DIR"/plan-*.md 2>/dev/null | head -1)
+    # 名前は問わない（プランモードは任意の名前を付ける）。-t は「いま書いているプラン」を拾う意図
+    latest=$(ls -t "$PLANS_DIR"/*.md 2>/dev/null | head -1)
     if [ -z "$latest" ]; then
-        log_error "planファイルが見つかりません: $PLANS_DIR/plan-*.md"
+        log_error "planファイルが見つかりません: $PLANS_DIR/*.md"
         exit 1
     fi
     echo "$latest"

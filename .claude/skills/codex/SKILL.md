@@ -33,11 +33,11 @@ CODEX_TIMEOUT_S=600 ./.claude/skills/codex/codex.sh review   # 大きな diff �
 
 ## GO判定
 ```bash
-# 最新のplanファイルを自動検出してレビュー（.claude/plans/plan-*.md の更新時刻が最新のもの）
+# 最新のplanファイルを自動検出してレビュー（.claude/plans/*.md のうち更新時刻が最新のもの。名前は問わない）
 ./.claude/skills/codex/codex.sh go
 
-# 特定のplanファイルを指定してレビュー
-./.claude/skills/codex/codex.sh go .claude/plans/plan-XXXXXXXX.md
+# 特定のplanファイルを指定してレビュー（plan-review からはこちらを使う）
+./.claude/skills/codex/codex.sh go .claude/plans/<プランのファイル名>.md
 ```
 
 ## 判定結果
