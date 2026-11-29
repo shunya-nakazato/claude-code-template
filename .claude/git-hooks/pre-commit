@@ -1,5 +1,6 @@
 #!/bin/sh
-# commit される内容を gitleaks で検査し、秘密情報があれば commit を止める。
+# commit される内容を gitleaks で検査し、秘密情報があれば commit を止める。続けて、プロジェクトの検査
+# （.claude/git-hooks/pre-commit.project）があれば実行する。
 # git がリポジトリのルートで、add の後・commit の直前に実行する。commit -a やパス指定の commit でも、
 # git が GIT_INDEX_FILE で渡す一時 index を gitleaks（git diff --cached）が読むので、取り込まれる変更が見える
 
@@ -12,4 +13,19 @@ fi
 if ! gitleaks git --pre-commit --redact --staged --verbose . >&2; then
   echo "gitleaks が秘密情報を検出したか、実行に失敗したため commit を止めました。" >&2
   exit 1
+fi
+
+# プロジェクトの検査（lint など）は、この共有のファイルを変えずに pre-commit.project に書く（プロジェクトで追跡する）。
+# ないときは何もしない。あるのに実行できないときは、検査を飛ばさずに commit を止める
+project_check=.claude/git-hooks/pre-commit.project
+if [ -e "$project_check" ]; then
+  if [ ! -x "$project_check" ]; then
+    echo "${project_check} に実行権限がありません。chmod +x してから再度 commit してください。" >&2
+    exit 1
+  fi
+  if ! "$project_check"; then
+    # 変数名は ${} で区切る。全角の括弧が続くと、シェルがその先頭のバイトまで変数名として読む
+    echo "プロジェクトの検査（${project_check}）が失敗したため commit を止めました。" >&2
+    exit 1
+  fi
 fi
