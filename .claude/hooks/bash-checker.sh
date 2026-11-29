@@ -14,7 +14,10 @@ respond() {
 }
 
 # ----- 1. 重要ディレクトリの強制削除 -----
-if printf '%s' "$COMMAND" | grep -qE 'rm\s+([a-zA-Z-]*\s+)*(/|\.git|node_modules/\.\.|\$HOME|~)(/|\b)' \
+# 対象の直後を \b で判定しない。/ や ~ のような記号のあとで \b が当たるかは grep の実装で違い（BSD は
+# 文字列の終わりで当たり、GNU は当たらない）、* の前ではどちらも当たらないため /* や ~* が漏れていた。
+# / と ~ はそこから始まる対象をすべて、ほかは直後が / * 空白 ; & | ) か終わりのときに止める（.github は止めない）
+if printf '%s' "$COMMAND" | grep -qE 'rm\s+([a-zA-Z-]*\s+)*(/|~|(\.git|node_modules/\.\.|\$HOME)([/*[:space:];&|)]|$))' \
    && printf '%s' "$COMMAND" | grep -qE 'rm\s+([a-zA-Z-]*\s+)*(-[a-zA-Z]*f|--force)'; then
   respond deny "危険なコマンド検出: 重要ディレクトリの強制削除は許可されていません"
 fi
