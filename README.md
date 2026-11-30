@@ -8,6 +8,7 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
 2. Claude Code を起動し `/setup` を実行する
 3. 対話形式でプロジェクトのルール（技術スタック、コーディングスタイル等）を設定する
 4. 設定が完了したら開発を開始する
+5. テンプレートが更新されたら、[更新の取り込み](#更新の取り込み) の手順で取り込む
 
 ## 構成の概要
 
@@ -40,3 +41,42 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
 - **docs と commit メッセージ**: どちらも「根拠」を残すが、docs は現時点のあるべき姿を俯瞰でき、commit メッセージは変更の履歴を時系列で追える。両者は補完関係にある。
 - **commit メッセージとコードコメント**: commit は「変更（差分）の why」、コードコメントは「その場に居続ける実装の why」。レビューや過去調査では commit を、コードを読む人にはコメントを向ける。
 - **lessons.md**: 上記が「成果物に対する記録」なのに対し、lessons.md は「進め方・働き方に対する記録」。同じ失敗を繰り返さないための運用メモ。
+
+## 更新の取り込み
+
+テンプレートから作ったプロジェクトは、テンプレートと履歴を共有しないので、merge ではなく、ファイルの種類ごとに次の手順で取り込む。手順はこの節にだけ書く。各プロジェクトの README はこの節を指し、プロジェクトが足しているものだけを書く。
+
+1. **remote**（初回だけ）: 名前は `template`。push は止める
+   ```bash
+   git remote add template https://github.com/shunya-nakazato/claude-code-template.git
+   git remote set-url --push template DISABLED
+   ```
+2. **取る**: `GIT_TERMINAL_PROMPT=0 git fetch template`
+3. **共有のファイルを上書きする**（テンプレートの版で置き換える）
+   - 共有のパス: `.claude/hooks`・`.claude/git-hooks`・`.claude/skills`・`.claude/rules/README.md`・`.claude/.gitignore`・`.claude/plans/.gitkeep`・`.claude/tasks/.gitkeep`。テンプレートにあるのは、フック 2 つ・pre-commit・スキル 6 つ（cleanup・codex〈codex.sh を含む〉・collect-prompt・commit・plan-review・setup）で、プロジェクトが同じ場所に足したファイルは共有ではない
+   - 先に `git status --porcelain -- <共有のパス>` が空であることを確かめる。空でなければ止めて、そのファイルを変えているセッションと先に調整する（上書きすると、その変更が消える）
+   - テンプレートで何が変わったかは、前に取り込んだテンプレートの ID から見る: `git diff --name-status <前の ID> template/main -- <共有のパス>`（M: 変わった・A: 増えた・D: 消えた）。前の ID は、前の取り込みのコミットのメッセージにある（7）。分からない初回は HEAD と比べ、D に出るプロジェクトのファイルを見分ける
+   - 上書きには、テンプレートのファイルを 1 つずつ並べて渡す。ディレクトリは渡さない。`git restore` は既定で、渡したパスの中にあってテンプレートにない追跡中のファイルを作業ツリーから消すので、`.claude/skills` を渡すとプロジェクトのスキルが消える（共有の索引には触らない）
+     ```bash
+     git restore --source=template/main --worktree -- $(git ls-tree -r --name-only template/main -- <共有のパス>)
+     ```
+   - A（増えた）は未追跡になるので `git add -- <そのファイル>`。D（消えた）は、プロジェクトでも消すなら `git rm -- <そのファイル>`
+4. **土台のファイルを手で合わせる**（`git diff HEAD template/main -- <ファイル>` を見て、プロジェクトが足したものを残す）
+   - `.claude/settings.json`: テンプレートの設定に、プロジェクトの env・フック・許可を足す。フックは `bash "${CLAUDE_PROJECT_DIR:-.}/<パス>"` の形で呼ぶ（cwd がサブディレクトリでも動くように）
+   - `CLAUDE.md`: コア原則とワークフローはテンプレートの版。ルール参照の表は、プロジェクトの行を残す
+   - `docs/README.md`: 方針はテンプレート、目次はプロジェクト
+   - `.gitignore`: スタック固有の行はプロジェクト
+   - `.gitleaks.toml`: 設定はテンプレート、許可リストはプロジェクト
+5. **触らない**（プロジェクトのもの）: `.claude/rules/` の中身（README.md を除く）・`.claude/lessons.md`・`README.md`・`.claude/git-hooks/pre-commit.project`・`docs/` のほかのファイル。テンプレートの lessons をどこまで入れるかは、プロジェクトが決める
+6. **確かめる**
+   - `git diff template/main -- $(git ls-tree -r --name-only template/main -- <共有のパス>)` が空
+   - `jq . .claude/settings.json` が通る
+   - サブディレクトリから、settings.json のフックのコマンドに入力を流すと `{}` が返る（スクリプトが見つからなければ `No such file or directory` が出る）
+     ```bash
+     root=$(git rev-parse --show-toplevel)
+     cmd=$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$root/.claude/settings.json")
+     printf '%s' '{"tool_input":{"command":"ls"}}' | CLAUDE_PROJECT_DIR="$root" sh -c "$cmd"
+     ```
+     `CLAUDE_PROJECT_DIR=<ルート> bash "${CLAUDE_PROJECT_DIR:-.}/…"` と直接打つと、`${…}` が先に展開され、`.` の側を試すことになる
+7. **コミットする**: commit スキルの手順で、取り込みのパスだけを打つ。メッセージには、取り込んだテンプレートの ID（`git rev-parse --short template/main`）を書く（次の取り込みで、3 の「前の ID」に使う）
+8. **共有のファイルを直したくなったら**、プロジェクトで直さず、先にテンプレートで直してから取り込む（共有のファイルを全プロジェクトで同じに保つため）
