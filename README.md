@@ -63,11 +63,11 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
    - A（増えた）は未追跡になるので `git add -- <そのファイル>`。D（消えた）は、プロジェクトでも消すなら `git rm -- <そのファイル>`
 4. **土台のファイルを手で合わせる**（`git diff HEAD template/main -- <ファイル>` を見て、プロジェクトが足したものを残す）
    - `.claude/settings.json`: テンプレートの設定に、プロジェクトの env・フック・許可を足す。フックは `bash "${CLAUDE_PROJECT_DIR:-.}/<パス>"` の形で呼ぶ（cwd がサブディレクトリでも動くように）
-   - `CLAUDE.md`: コア原則とワークフローはテンプレートの版。ルール参照の表は、プロジェクトの行を残す
+   - `CLAUDE.md`: コア原則とワークフローはテンプレートの版。ルール参照の表も、テンプレートと同じ（ルールのファイルは足さないため）
    - `docs/README.md`: 方針はテンプレート、目次はプロジェクト
    - `.gitignore`: スタック固有の行はプロジェクト
    - `.gitleaks.toml`: 設定はテンプレート、許可リストはプロジェクト
-5. **触らない**（プロジェクトのもの）: `.claude/rules/` の中身（README.md を除く）・`.claude/lessons.md`・`README.md`・`.claude/git-hooks/pre-commit.project`・`docs/` のほかのファイル。テンプレートの lessons をどこまで入れるかは、プロジェクトが決める
+5. **触らない**（プロジェクトのもの）: `.claude/rules/` の中身（README.md を除く。ファイルはテンプレートと同じものだけで、足さない。中身はプロジェクトで書く）・`.claude/lessons.md`・`README.md`・`.claude/git-hooks/pre-commit.project`・`docs/` のほかのファイル。テンプレートの lessons をどこまで入れるかは、プロジェクトが決める
 6. **確かめる**
    - `git diff template/main -- $(git ls-tree -r --name-only template/main -- <共有のパス>)` が空
    - `jq . .claude/settings.json` が通る
