@@ -135,6 +135,19 @@ run_with_timeout() {
     return "$exit_code"
 }
 
+# 最終回答の最初の空でない行から、GO か FAIL を読む。先頭の飾り（* # > ` _ - 空白）と、
+# 語のあとに続く文（**GO**・## GO・GO。…・FAIL: …）は許す。読めなければ「不明」
+read_verdict() {
+    local line
+    line=$(grep -m1 -v '^[[:space:]]*$' "$1" || true)
+    line=$(printf '%s' "$line" | sed -E 's/^[[:space:]*#>`_-]+//')
+    case "$line" in
+        GO | GO[!A-Za-z0-9_]*) echo "GO" ;;
+        FAIL | FAIL[!A-Za-z0-9_]*) echo "FAIL" ;;
+        *) echo "不明" ;;
+    esac
+}
+
 run_codex_capture() {
     local mode="$1"
     shift
@@ -167,10 +180,16 @@ run_codex_capture() {
         return 1
     fi
 
-    if [ "$mode" = "go" ] && ! grep -qw -e GO -e FAIL "$last_msg"; then
-        log_error "codex の最終回答に GO/FAIL マーカーが含まれていません"
-        rm -f "$last_msg"
-        return 1
+    # 出力の最後に、最終回答と（go では）判定の 1 行を出す。呼び出し側はこの行を読む。
+    # 判定が読めなくても誤りにはしない（「不明」と出し、呼び出し側が最終回答を読んで決める）
+    echo "----- 最終回答 -----"
+    cat "$last_msg"
+    # Codex の最終回答は改行で終わらないことがある。判定の行が最後の文にくっつかないよう改行を足す
+    if [ -n "$(tail -c 1 "$last_msg")" ]; then
+        echo
+    fi
+    if [ "$mode" = "go" ]; then
+        echo "判定: $(read_verdict "$last_msg")"
     fi
 
     rm -f "$last_msg"
@@ -191,7 +210,7 @@ run_with_retry() {
 
     log_warn "codex が${MAX_RETRIES}回連続でエラーになったためレビューをスキップします"
     log_warn "エラー内容は上記ログを確認してください (未ログイン等の環境問題の場合は codex login 後に再実行)"
-    echo "SKIP"
+    echo "判定: SKIP"
     return 0
 }
 
@@ -222,7 +241,8 @@ run_go() {
 - 実装が動作し、主要なユースケースをカバーしていれば GO とする
 - 完璧さではなく実用性を重視する
 
-問題なければ GO、致命的な問題があれば FAIL と修正点を返答。
+問題なければ GO、致命的な問題があれば FAIL。
+1 行目には GO か FAIL の 1 語だけを書き、2 行目から理由（FAIL なら修正点）を書く。
 
 $plan_content"
 }
