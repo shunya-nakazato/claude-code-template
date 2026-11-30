@@ -16,43 +16,73 @@ respond() {
 # ----- 1. 丸ごと消すと困る場所の強制削除 -----
 # rm の引数を 1 つずつ取り出し、case で比べる（grep の実装の違いを受けない）。止めるのは、強制のフラグ
 # （f を含む短いオプション・--force）があり、対象が次のどれかのとき。それより深いパスは通す
-#   .git（どこにあっても）・. と ..・/ とその直下・ホーム（~ $HOME ${HOME} とその絶対パス）とその直下・
-#   プロジェクトのルート（$CLAUDE_PROJECT_DIR）とその上
-# 末尾の / と /* は同じ場所とみなす。引用符は外して見る。$HOME のほかの変数は、中身が分からないので通す
+#   書かれた形で: .git（どこにあっても）・. と ..・~user とその直下
+#   絶対パスにそろえて: / とその直下・ホームとその直下・プロジェクトのルート（$CLAUDE_PROJECT_DIR）とその上
+# そろえ方（ファイルシステムは見ない）: 引用符を外し、先頭の ~ $HOME ${HOME} $PWD ${PWD} を展開し、
+# 相対パスはフックの作業ディレクトリ（Bash の道具の今の作業ディレクトリ）につなぎ、. と .. を文字の上で
+# たたみ、末尾の / と /* を外す。ほかの変数とコマンド置換は、中身が分からないので通す。
+# 同じコマンドの中の cd（cd ~/src && rm -rf proj）は見分けられない。補助の検査の限界
+
+# パスを文字の上で正規化する: 末尾の /* と /、. と .. をたたむ（絶対パスを受け取り、絶対パスを返す）
+collapse() {
+  local p="$1" seg
+  local -a parts stack
+  while :; do case "$p" in */\*) p=${p%/\*} ;; *) break ;; esac; done   # 末尾の /* は、その場所とみなす
+  IFS=/ read -r -a parts <<< "$p"
+  stack=()
+  for seg in "${parts[@]}"; do
+    case "$seg" in
+      '' | .) ;;
+      ..) [ ${#stack[@]} -gt 0 ] && unset "stack[$((${#stack[@]} - 1))]" ;;
+      *) stack+=("$seg") ;;
+    esac
+  done
+  if [ ${#stack[@]} -eq 0 ]; then printf '/'; else printf '/%s' "${stack[@]}"; fi
+}
+
+# 対象を絶対パスにそろえて出す。中身の分からない変数・コマンド置換を含むなら 1 を返す
+to_absolute() {
+  local t="$1"
+  case "$t" in
+    \~ | \~/*) t="$HOME${t#\~}" ;;
+    '$HOME' | '$HOME'/*) t="$HOME${t#\$HOME}" ;;
+    '${HOME}' | '${HOME}'/*) t="$HOME${t#\$\{HOME\}}" ;;
+    '$PWD' | '$PWD'/*) t="$PWD${t#\$PWD}" ;;
+    '${PWD}' | '${PWD}'/*) t="$PWD${t#\$\{PWD\}}" ;;
+  esac
+  case "$t" in *'$'* | *'`'*) return 1 ;; esac
+  case "$t" in /*) ;; *) t="$PWD/$t" ;; esac
+  collapse "$t"
+}
 
 # 対象 1 つが、丸ごと消すと困る場所なら 0 を返す
 dangerous_target() {
-  local t="$1" rest home proj
+  local t="$1" p rest home proj
   t=${t//\"/}
   t=${t//\'/}
   case "$t" in
     .git | .git/* | .git\* | */.git | */.git/* | */.git\*) return 0 ;;
     . | ./ | .. | ../ | */. | */./ | */.. | */../) return 0 ;;
-  esac
-  proj=${CLAUDE_PROJECT_DIR%/}
-  if [ -n "$proj" ] && [ -n "$t" ]; then
-    case "$proj/" in "${t%/}"/*) return 0 ;; esac   # プロジェクトのルートそのものか、その上
-  fi
-  home=${HOME%/}
-  case "$t" in
-    \~*)
+    \~[!/]*)                                              # ~user は展開できないので、書かれた形で見る
       rest=${t#\~}
-      case "$rest" in */*) rest=${rest#*/} ;; *) rest="" ;; esac ;;
-    '$HOME' | '${HOME}') rest="" ;;
-    '$HOME'/* | '${HOME}'/*) rest=${t#*/} ;;
-    /*)
-      if [ -n "$home" ] && { [ "$t" = "$home" ] || [ "${t#"$home"/}" != "$t" ]; }; then
-        rest=${t#"$home"}
-      else
-        rest=$t
-      fi
-      while [ "${rest#/}" != "$rest" ]; do rest=${rest#/}; done ;;
-    *) return 1 ;;
+      case "$rest" in */*) rest=${rest#*/} ;; *) rest="" ;; esac
+      while [ "${rest%/}" != "$rest" ]; do rest=${rest%/}; done
+      rest=${rest%/\*}
+      case "$rest" in '' | '*') return 0 ;; */*) return 1 ;; *) return 0 ;; esac ;;
   esac
-  while [ "${rest%/}" != "$rest" ]; do rest=${rest%/}; done
-  case "$rest" in '' | '*') return 0 ;; esac   # その場所そのもの・中身すべて
-  rest=${rest%/\*}
-  case "$rest" in */*) return 1 ;; *) return 0 ;; esac   # 直下の 1 段なら止め、もっと深ければ通す
+  p=$(to_absolute "$t") || return 1
+  [ "$p" = / ] && return 0
+  case "$p" in /*/*) ;; *) return 0 ;; esac               # / の直下
+  if [ -n "${HOME:-}" ]; then
+    home=$(collapse "$HOME")
+    [ "$p" = "$home" ] && return 0
+    case "$p" in "$home"/*) rest=${p#"$home"/}; case "$rest" in */*) ;; *) return 0 ;; esac ;; esac   # ホームの直下
+  fi
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+    proj=$(collapse "$CLAUDE_PROJECT_DIR")
+    case "$proj/" in "$p"/*) return 0 ;; esac             # プロジェクトのルートそのものか、その上
+  fi
+  return 1
 }
 
 # 区切り（; & | ( ) ` 改行）で分け、rm の呼び出しごとに強制のフラグと対象を見る（git rm は除く）
