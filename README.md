@@ -44,7 +44,7 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
 
 ## 更新の取り込み
 
-各プロジェクトの CLAUDE.md と `.claude/` の土台は、このテンプレートだけ（ほかのリポジトリや文書を土台にしない）。テンプレートから作ったプロジェクトは、テンプレートと履歴を共有しないので、merge ではなく、ファイルの種類ごとに次の手順で取り込む。手順はこの節にだけ書く。各プロジェクトの README はこの節を指し、プロジェクトが足しているものだけを書く。
+各プロジェクトの CLAUDE.md と `.claude/` の土台は、このテンプレートだけ（ほかのリポジトリや文書を土台にしない）。テンプレートから作ったプロジェクトは、テンプレートと履歴を共有しないので、merge ではなく、ファイルの種類ごとに次の手順で取り込む。手順はこの節にだけ書く。
 
 1. **remote**（初回だけ）: 名前は `template`。push は止める
    ```bash
@@ -54,22 +54,24 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
 2. **取る**: `GIT_TERMINAL_PROMPT=0 git fetch template`
 3. **共有のファイルを上書きする**（テンプレートの版で置き換える）
    - 共有のパス: `.claude/hooks`・`.claude/git-hooks`・`.claude/skills`・`.claude/rules/README.md`・`.claude/.gitignore`・`.claude/plans/.gitkeep`・`.claude/tasks/.gitkeep`。テンプレートにあるのは、フック 2 つ・pre-commit・スキル 7 つ（cleanup・codex〈codex.sh を含む〉・collect-prompt・commit・plan-review・setup・vuln-audit）で、プロジェクトが同じ場所に足したファイルは共有ではない
+   - パスの一覧を変数に入れて、引用なしで渡さない（`S=".claude/hooks .claude/skills"; git status --porcelain -- $S`）。zsh では 1 つのパスになって何にも当たらず、空のまま確かめが通る（Claude Code の Bash の道具は zsh で動くことがある）。並べて書くか、配列（`S=(…)` と `"${S[@]}"`）にする。`$(git ls-tree …)` は zsh でも分かれるので、この節のコマンドはそのままでよい
    - 先に `git status --porcelain -- <共有のパス>` が空であることを確かめる。空でなければ止めて、そのファイルを変えているセッションと先に調整する（上書きすると、その変更が消える）
    - テンプレートで何が変わったかは、前に取り込んだテンプレートの ID から見る: `git diff --name-status <前の ID> template/main -- <共有のパス>`（M: 変わった・A: 増えた・D: 消えた）。前の ID は、前の取り込みのコミットのメッセージにある（7）。分からない初回は HEAD と比べ、D に出るプロジェクトのファイルを見分ける
    - 上書きには、テンプレートのファイルを 1 つずつ並べて渡す。ディレクトリは渡さない。`git restore` は既定で、渡したパスの中にあってテンプレートにない追跡中のファイルを作業ツリーから消すので、`.claude/skills` を渡すとプロジェクトのスキルが消える（共有の索引には触らない）
      ```bash
      git restore --source=template/main --worktree -- $(git ls-tree -r --name-only template/main -- <共有のパス>)
      ```
-   - A（増えた）は未追跡になるので `git add -- <そのファイル>`。D（消えた）は、プロジェクトでも消すなら `git rm -- <そのファイル>`
+   - A（増えた）は未追跡になる。`git add` はここでは打たず、7 で commit スキルのとおり、コミットと同じコマンド行で打つ。D（消えた）は、プロジェクトでも消すなら `git rm -- <そのファイル>`
 4. **土台のファイルを手で合わせる**（`git diff HEAD template/main -- <ファイル>` を見て、プロジェクトが足したものを残す）
    - `.claude/settings.json`: テンプレートの設定に、プロジェクトの env・フック・許可を足す。フックは `bash "${CLAUDE_PROJECT_DIR:-.}/<パス>"` の形で呼ぶ（cwd がサブディレクトリでも動くように）
    - `CLAUDE.md`: コア原則とワークフローはテンプレートの版。ルール参照の表も、テンプレートと同じ（ルールのファイルは足さないため）
-   - `docs/README.md`: 方針はテンプレート、目次はプロジェクト
+   - `docs/README.md`: 方針はテンプレートの文のまま。目次と、プロジェクトの文書の決まりは、その下に足す
    - `.gitignore`: スタック固有の行はプロジェクト
    - `.gitleaks.toml`: 設定はテンプレート、許可リストはプロジェクト
 5. **触らない**（プロジェクトのもの）: `.claude/rules/` の中身（README.md を除く。ファイルはテンプレートと同じものだけで、足さない。中身はプロジェクトで書く）・`.claude/lessons.md`・`README.md`・`.claude/git-hooks/pre-commit.project`・`docs/` のほかのファイル。テンプレートの lessons をどこまで入れるかは、プロジェクトが決める
 6. **確かめる**
-   - `git diff template/main -- $(git ls-tree -r --name-only template/main -- <共有のパス>)` が空
+   - `git diff --name-status template/main -- $(git ls-tree -r --name-only template/main -- <共有のパス>)` に出るのが、3 の A（増えた）のファイルの `D` だけ（まだ `git add` していないので、消えたと出る）。A がなければ空
+   - A のファイルは、`git add` の前に 1 つずつ `git show template/main:<そのファイル> | cmp - <そのファイル>` で比べる。何も出ずに 0 で終われば同じ
    - `jq . .claude/settings.json` が通る
    - `bash .claude/hooks/bash-checker-test.sh` が 0 で終わる。bash-checker.sh の判定を、ルートとサブディレクトリから、settings.json に書いた呼び方も含めて確かめる。外れた入力は NG の行に出る
 7. **コミットする**: commit スキルの手順で、取り込みのパスだけを打つ。メッセージには、取り込んだテンプレートの ID（`git rev-parse --short template/main`）を書く（次の取り込みで、3 の「前の ID」に使う）
