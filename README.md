@@ -71,12 +71,6 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
 6. **確かめる**
    - `git diff template/main -- $(git ls-tree -r --name-only template/main -- <共有のパス>)` が空
    - `jq . .claude/settings.json` が通る
-   - サブディレクトリから、settings.json のフックのコマンドに入力を流すと `{}` が返る（スクリプトが見つからなければ `No such file or directory` が出る）
-     ```bash
-     root=$(git rev-parse --show-toplevel)
-     cmd=$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$root/.claude/settings.json")
-     printf '%s' '{"tool_input":{"command":"ls"}}' | CLAUDE_PROJECT_DIR="$root" sh -c "$cmd"
-     ```
-     `CLAUDE_PROJECT_DIR=<ルート> bash "${CLAUDE_PROJECT_DIR:-.}/…"` と直接打つと、`${…}` が先に展開され、`.` の側を試すことになる
+   - `bash .claude/hooks/bash-checker-test.sh` が 0 で終わる。bash-checker.sh の判定を、ルートとサブディレクトリから、settings.json に書いた呼び方も含めて確かめる。外れた入力は NG の行に出る
 7. **コミットする**: commit スキルの手順で、取り込みのパスだけを打つ。メッセージには、取り込んだテンプレートの ID（`git rev-parse --short template/main`）を書く（次の取り込みで、3 の「前の ID」に使う）
 8. **共有のファイルを直したくなったら**、プロジェクトで直さず、先にテンプレートで直してから取り込む（共有のファイルを全プロジェクトで同じに保つため）
