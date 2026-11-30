@@ -53,7 +53,7 @@ Claude Code を活用した開発プロジェクトのテンプレートリポ�
    ```
 2. **取る**: `GIT_TERMINAL_PROMPT=0 git fetch template`
 3. **共有のファイルを上書きする**（テンプレートの版で置き換える）
-   - 共有のパス: `.claude/hooks`・`.claude/git-hooks`・`.claude/skills`・`.claude/rules/README.md`・`.claude/.gitignore`・`.claude/plans/.gitkeep`・`.claude/tasks/.gitkeep`。テンプレートにあるのは、フック 2 つ・pre-commit・スキル 7 つ（cleanup・codex〈codex.sh を含む〉・collect-prompt・commit・plan-review・setup・vuln-audit）で、プロジェクトが同じ場所に足したファイルは共有ではない
+   - 共有のパス: `.claude/hooks`・`.claude/git-hooks`・`.claude/skills`・`.claude/rules/README.md`・`.claude/.gitignore`・`.claude/plans/.gitkeep`・`.claude/tasks/.gitkeep`。テンプレートにあるのは、フック 2 つ・pre-commit・スキル 6 つ（cleanup・codex〈codex.sh を含む〉・collect-prompt・commit・plan-review・setup）で、プロジェクトが同じ場所に足したファイルは共有ではない
    - パスの一覧を変数に入れて、引用なしで渡さない（`S=".claude/hooks .claude/skills"; git status --porcelain -- $S`）。zsh では 1 つのパスになって何にも当たらず、空のまま確かめが通る（Claude Code の Bash の道具は zsh で動くことがある）。並べて書くか、配列（`S=(…)` と `"${S[@]}"`）にする。`$(git ls-tree …)` は zsh でも分かれるので、この節のコマンドはそのままでよい
    - 先に `git status --porcelain -- <共有のパス>` が空であることを確かめる。空でなければ止めて、そのファイルを変えているセッションと先に調整する（上書きすると、その変更が消える）
    - テンプレートで何が変わったかは、前に取り込んだテンプレートの ID から見る: `git diff --name-status <前の ID> template/main -- <共有のパス>`（M: 変わった・A: 増えた・D: 消えた）。前の ID は、前の取り込みのコミットのメッセージにある（7）。分からない初回は HEAD と比べ、D に出るプロジェクトのファイルを見分ける
